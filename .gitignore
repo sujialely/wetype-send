@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Compiled local native bridge
+src/wxp2p_bridge.dll
+*.dll
+
+# Upstream reference clone
+wx-ime-sdk/
+
+# Local test artifacts
+test_*.bin
+*.log
