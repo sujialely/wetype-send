@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="title desc">
+  <title id="title">wetype-send — 微信输入法原生跨设备 CLI 与 AI Agent Skill</title>
+  <desc id="desc">wetype-send 中文头图：展示面向 Windows 终端与 AI Agent 的微信输入法原生跨设备工具，支持文字、图片与三层自适应高速文件传输。</desc>
+
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0F14"/>
+      <stop offset="100%" stop-color="#101722"/>
+    </linearGradient>
+    <linearGradient id="accent-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#07C160"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="24" fill="url(#bg-grad)"/>
+  <rect x="1" y="1" width="1198" height="358" rx="23" fill="none" stroke="#1E293B" stroke-width="2"/>
+  <rect x="56" y="0" width="220" height="4" rx="2" fill="url(#accent-line)"/>
+
+  <!-- Left: Brand, Title, Value Prop, Proof Pills -->
+  <g id="title-block" transform="translate(56 46)">
+    <rect x="0" y="0" width="322" height="32" rx="16" fill="#0E2A1E" stroke="#07C160" stroke-width="1.5"/>
+    <circle cx="18" cy="16" r="5" fill="#07C160"/>
+    <text x="32" y="21" fill="#4ADE80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16" font-weight="600">WINDOWS CLI · AI AGENT SKILL</text>
+
+    <text x="0" y="96" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="56" font-weight="800" letter-spacing="-1">wetype-send</text>
+
+    <text x="0" y="140" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="22" font-weight="600">微信输入法原生跨设备发送工具（文字 / 图片 / 任意文件）</text>
+    <text x="0" y="172" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20">同局域网与手机热点 mTLS gRPC 高速直连，跨外网 WXP2P 自动兜底</text>
+
+    <!-- Proof Pills -->
+    <g transform="translate(0 212)">
+      <rect x="0" y="0" width="214" height="42" rx="10" fill="#121A26" stroke="#1E293B" stroke-width="1.5"/>
+      <text x="16" y="27" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700">20.66 MB/s</text>
+      <text x="136" y="27" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16">热点实测</text>
+
+      <rect x="228" y="0" width="176" height="42" rx="10" fill="#121A26" stroke="#1E293B" stroke-width="1.5"/>
+      <text x="244" y="27" fill="#4ADE80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">三层通道</text>
+      <text x="326" y="27" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16">自适应</text>
+
+      <rect x="418" y="0" width="142" height="42" rx="10" fill="#121A26" stroke="#1E293B" stroke-width="1.5"/>
+      <text x="436" y="27" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">MIT</text>
+      <text x="480" y="27" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16">自由开源</text>
+    </g>
+  </g>
+
+  <!-- Right: Authentic Terminal Output Card -->
+  <g id="terminal-proof" transform="translate(658 44)">
+    <rect x="0" y="0" width="486" height="272" rx="16" fill="#0D131D" stroke="#243247" stroke-width="1.5"/>
+    <rect x="0" y="0" width="486" height="40" rx="16" fill="#141D2B"/>
+    <rect x="0" y="24" width="486" height="16" fill="#141D2B"/>
+    <circle cx="22" cy="20" r="6" fill="#EF4444"/>
+    <circle cx="42" cy="20" r="6" fill="#F59E0B"/>
+    <circle cx="62" cy="20" r="6" fill="#07C160"/>
+    <text x="86" y="25" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">PowerShell — wetype-send</text>
+
+    <text x="20" y="76" fill="#4ADE80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700">$</text>
+    <text x="38" y="76" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">python src/wetype_send.py file app.apk \</text>
+    <text x="38" y="100" fill="#38BDF8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16">--peer "我的手机"</text>
+
+    <text x="20" y="136" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">[grpc-srv] Listening on 192.168.x.x:14808</text>
+    <text x="20" y="162" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">[grpc-srv] Peer connected over LAN TCP!</text>
+    <text x="20" y="188" fill="#4ADE80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">[grpc-srv] 24.34 / 24.34 MB (100%)</text>
+
+    <rect x="20" y="208" width="446" height="46" rx="10" fill="#0E2A1E" stroke="#07C160" stroke-width="1.2"/>
+    <text x="36" y="237" fill="#4ADE80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700">ok: true · grpc:LAN-server · 1.18s (20.66 MB/s)</text>
+  </g>
+</svg>

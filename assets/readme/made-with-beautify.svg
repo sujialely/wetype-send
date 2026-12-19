@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="420" height="64" viewBox="0 0 420 64"
+     role="img" aria-labelledby="title desc">
+  <title id="title">README made with beautify-github-readme</title>
+  <desc id="desc">Compact attribution badge linking to oil-oil/beautify-github-readme styled with wetype-send obsidian and emerald accents.</desc>
+  <rect width="420" height="64" rx="14" fill="#0B0F14"/>
+  <rect x="1" y="1" width="418" height="62" rx="13" fill="none" stroke="#1E293B" stroke-width="1.5"/>
+  <circle cx="28" cy="32" r="5" fill="#07C160"/>
+  <text x="44" y="27" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" letter-spacing="1.2">README MADE WITH</text>
+  <text x="44" y="47" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">beautify-github-readme</text>
+  <path d="M 384 26 L 394 26 L 394 36 M 394 26 L 380 40" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

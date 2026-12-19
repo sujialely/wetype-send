@@ -1,165 +1,132 @@
-# wetype-send
+<p align="right">
+  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-> 面向 Windows 与 AI Agent 的 **微信输入法（WeType）原生跨设备发送工具** —— 支持跨设备发送**文字、图片与任意文件**，内置 **mTLS gRPC 局域网双模高速直连（客户端 + 服务端）** 与 **FlurryWXP2P 异网自动穿透兜底**。
+<p align="center">
+  <img src="./assets/readme/en/hero.svg" width="100%" alt="wetype-send: Native WeType cross-device CLI and AI Agent Skill for Windows sending text, images, and files at 20.66 MB/s over hotspot LAN with WXP2P WAN fallback.">
+</p>
 
----
+**`wetype-send`** bridges your Windows terminal and AI coding agents (Claude Code, Gemini CLI, Antigravity, etc.) directly into **WeType (微信输入法)** native cross-device channels—sending **text, images, and arbitrary files** to paired iPhones, Android phones, Windows PCs, and car head units with one unified CLI.
 
-## 1. 项目介绍
-
-**`wetype-send`** 是一个轻量级 Windows 命令行工具与 AI Agent Skill，用来打通电脑终端 / AI 助手（如 Claude Code、Gemini CLI、Antigravity 等）与你名下所有已配对微信输入法设备（iPhone、Android 手机、Windows 电脑、车机等）之间的原生跨设备传输通道。
-
-**为什么做这个项目？**
-
-- 官方微信输入法桌面端没有提供 CLI 或开放 API，AI 助手无法直接把生成好的文档、代码包、APK 安装包或图片发到手机上。
-- 现有的开源 CLI（`@mkdir700/wxc`）在文件传输上仅支持单向局域网 gRPC 客户端模式：当手机端未暴露局域网监听端口（例如连手机热点、或安卓/iOS 端不主动开端口）、或跨 4G/5G 外网时，会直接报错失败；且新版桌面端返回 `caps=4` 也会触发校验中断。
-- 如果仅用 `FlurryWXP2P`（微信 VoIP RUDP 引擎），在同局域网下往往受限于中转策略，速度只有 `0.5 ~ 1 MB/s`。
-
-**`wetype-send` 解决的核心问题**：将协议信令、mTLS gRPC 双向通道（客户端 + 服务端）与 `FlurryWXP2P` 原生穿透整合成**单次邀请、三层自适应**的统一 CLI，实现**同局域网/热点跑满高速、跨外网自动兜底必达**。
-
----
-
-## 2. 项目依赖与涉及项目
-
-本项目保持极简依赖，且**仓库内不分发任何闭源二进制文件或个人配对凭证**。
-
-| 类别 | 项目 / 组件 | 作用说明 | 开源协议 / 来源 |
+| Capability | Upstream `@mkdir700/wxc` | Pure `FlurryWXP2P` | **`wetype-send`** |
 | :--- | :--- | :--- | :--- |
-| **上游协议与 CLI** | [mkdir700/wx-ime-sdk](https://github.com/mkdir700/wx-ime-sdk)（`@mkdir700/wxc`） | 负责设备首次 6 位配对码绑定（身份存于 `%APPDATA%\wxc`）、云端文字剪贴板发送、云端 COS 图片发送；本项目文件传输的 `wetype.proto` / `flurry.proto` 信令与流式分片格式参考该开源项目实现 | 开源（Node/Rust/Go） |
-| **本地官方运行库** | 微信输入法 Windows 版（`WeType\*\flurry.dll`） | 本机已安装的官方微信输入法组件（运行时自动定位加载）：用于调用 `Flurry::GenerateGrpcCredentials` 生成临时 mTLS 会话凭证，以及在跨网兜底时调用 `FlurryWXP2P` 穿透引擎 | 用户本机安装（本仓库不含） |
-| **Python 第三方库** | [`grpcio`](https://pypi.org/project/grpcio/) | 实现 `/flurry.FileService/TransferFiles` 双向流式 mTLS gRPC 传输（HTTP/2，支持客户端与服务端双角色） | Apache-2.0 |
-| **Python 第三方库** | [`blake3`](https://pypi.org/project/blake3/) | 计算文件 64 位十六进制 BLAKE3 摘要作为 WeType 原生文件传输 ID | CC0-1.0 / Apache-2.0 |
-| **原生桥接编译器** | [MinGW-w64](https://www.mingw-w64.org/)（`g++`） | 将 `src/wxp2p_bridge.cpp` 编译为 `src/wxp2p_bridge.dll`，以兼容 MSVC ABI 的 C++ 虚表隔离 `flurry.dll` 异步回调线程，彻底避免 Python `ctypes` 回调 GIL 崩溃 | 仅编译期需要 |
-| **Windows 系统库** | `bcrypt.dll`（Windows CNG） | 通过 Python 标准库 `ctypes` 调用系统 AES-256-ECB 加解密控制信令，无需安装 `cryptography` 等重型加密包 | Windows 内置 |
-| **AI Agent 集成** | [`skill/SKILL.md`](skill/SKILL.md) | 标准 Agent Skill 规范文档，可直接接入 Claude Code、Gemini CLI、Antigravity 等 AI 助手 | MIT（本项目） |
+| Cloud clipboard text & COS images | Yes | — | Yes |
+| LAN desktop-to-desktop gRPC (`grpc:LAN`) | Yes (`caps & 2` only) | — | **Yes** (supports newer `caps=4`, up to **96.5 MB/s**) |
+| Mobile & phone hotspot high-speed LAN | Fails (`peer LAN endpoints`) | ~0.5–1.0 MB/s | **Yes** (`grpc:LAN-server`, **20.66 MB/s** Android / **2.92 MB/s** iPhone) |
+| Cross-network 4G/5G / WAN file transfer | No (LAN-only) | Yes | **Yes** (seamless `FlurryWXP2P` auto-fallback, single invite) |
+| AI Agent Skill (`SKILL.md`) | — | — | **Included** (`skill/SKILL.md`) |
 
----
+## Core Cross-Device Features
 
-## 3. 核心功能（跨设备能力详解）
+- **Device Discovery (`devices`)**: Reuses the shared `%APPDATA%\wxc` paired identity with pure-Python `secp128r1` ECDH, Windows CNG AES-256-ECB (`bcrypt.dll`), Snappy, and Protobuf to list all paired iOS, Android, Windows, and automotive devices.
+- **Cross-Device Text (`text`)**: Sends UTF-8 text via WeType's cloud clipboard—works across any network (Wi-Fi, 4G/5G).
+- **Cross-Device Images (`image`)**: Uploads PNG/JPEG images (up to 16 MiB) via WeType's encrypted cloud COS channel—works across any network.
+- **3-Tier Adaptive File Transfer (`file`)**: Sends any file type (APK, PDF, ZIP, Office docs, videos) using **one single `cmd 77` invite** (no duplicate popups on your phone) and automatically picks the fastest reachable path:
 
-### 3.1 跨设备组网与发现（`devices`）
-- 直接复用 `@mkdir700/wxc` 的本地配对状态（`%APPDATA%\wxc`），内置纯 Python `secp128r1` ECDH 握手、Snappy 解压与 Protobuf 编解码，实时拉取同账号配对组内的全部在线/离线设备列表（支持 iOS、Android、Windows、车机等，按设备名模糊匹配或按 UIN 精确指定）。
+<p align="center">
+  <img src="./assets/readme/en/architecture.svg" width="100%" alt="wetype-send 3-tier adaptive file transfer architecture: Tier 1 gRPC LAN client (96.5 MB/s), Tier 2 gRPC LAN server for mobile and hotspot (20.66 MB/s), and Tier 3 FlurryWXP2P WAN/Relay fallback.">
+</p>
 
-### 3.2 跨设备文字同步（`text`）
-- 走微信输入法云端剪贴板通道，**不限网络环境**（Wi-Fi / 4G / 5G 均可），发送后自动同步到组内所有配对设备的微信输入法剪贴板面板。
+> **Do both devices need to be on the same LAN?** No. When devices share a Wi-Fi network or mobile hotspot, `wetype-send` automatically runs over high-speed mTLS gRPC/TCP (`grpc:LAN` or `grpc:LAN-server`). When devices are on different networks (e.g., PC on Wi-Fi and phone on 4G/5G), it automatically falls back to native `FlurryWXP2P` (WAN hole-punching / Tencent Relay) so files still arrive reliably.
 
-### 3.3 跨设备图片发送（`image`）
-- 支持 PNG / JPEG（最大 16 MiB），走微信输入法云端 COS 加密上传通道，**不限网络环境**，接收端可直接在输入法面板查看与粘贴。
+## Dependencies & Involved Projects
 
-### 3.4 跨设备任意文件发送（`file` — 三层自适应双通道）
-支持发送任意格式文件（APK、PDF、ZIP、Office 文档、视频等），发送时仅发起**一次** `cmd 77` 传输邀请（对端不弹重复确认窗），并按以下优先级自动选择最快通道：
+This repository stays lightweight and **does not bundle any closed-source binaries or personal pairing credentials**.
 
-```text
-发起单次 cmd 77 邀请 & 轮询 cmd 75 获取对端证书/地址/dispatch_buf
-  │
-  ├─► [通道 1] grpc:LAN（gRPC 客户端模式）
-  │     条件：对端广播了可达的局域网 ip:port（如 Windows 桌面端）
-  │     方式：本机直连对端 mTLS gRPC/TCP（2 MiB 分片 + 区间 ACK + BLAKE3 校验）
-  │     实测：本地 mTLS 闭环 60.21 MB 耗时 0.62s（96.50 MB/s）
-  │
-  ├─► [通道 2] grpc:LAN-server（gRPC 服务端监听模式 — 专为手机/热点优化）
-  │     条件：对端未暴露局域网端口（如 Android、iPhone、或电脑连手机热点）
-  │     方式：本机绑定 0.0.0.0 随机端口启动 mTLS gRPC 服务端，通过 cmd 74 上报
-  │           本机局域网 IP:Port，由手机反向直连本机高速拉取
-  │     实测：Android 手机热点 24.34 MB 耗时 1.18s（20.66 MB/s）
-  │           iPhone 热点 24.34 MB 耗时 8.35s（2.92 MB/s）
-  │
-  └─► [通道 3] wxp2p（FlurryWXP2P 跨网自动兜底）
-        条件：两端不在同一局域网（4G/5G 异网、跨公网、AP 隔离）或 TCP 不可达
-        方式：复用同一次邀请的 dispatch_buf 桥接至 flurry.dll（LAN/WAN 打洞/Relay 中转）
-        优化：大文件（>= 5 MB）在 Relay 建连后内置 6 秒直连升级等待窗口
-```
+| Category | Project / Component | Role | License / Source |
+| :--- | :--- | :--- | :--- |
+| **Upstream Protocol & CLI** | [mkdir700/wx-ime-sdk](https://github.com/mkdir700/wx-ime-sdk) (`@mkdir700/wxc`) | 6-digit pairing (`%APPDATA%\wxc`), cloud text clipboard, cloud COS images, and open `wetype.proto` / `flurry.proto` protocol definitions | Apache-2.0 |
+| **Local Official Runtime** | WeType for Windows (`WeType\*\flurry.dll`) | Dynamically loaded from the user's local WeType installation for `Flurry::GenerateGrpcCredentials` (ephemeral mTLS certs) and `FlurryWXP2P` cross-network fallback | User-installed (not bundled) |
+| **Python Libraries** | [`grpcio`](https://pypi.org/project/grpcio/), [`blake3`](https://pypi.org/project/blake3/) | Bidirectional streaming mTLS gRPC (`/flurry.FileService/TransferFiles`) and 64-char BLAKE3 file IDs | Apache-2.0 / CC0-1.0 |
+| **Native Bridge Toolchain** | [MinGW-w64](https://www.mingw-w64.org/) (`g++`) | Compiles `src/wxp2p_bridge.cpp` into `src/wxp2p_bridge.dll` with MSVC-compatible vtables to isolate async `flurry.dll` callbacks from Python's GIL | Build-time only |
+| **Windows System Library** | `bcrypt.dll` (Windows CNG) | AES-256-ECB control-channel encryption via standard-library `ctypes` (no heavy crypto packages needed) | Built-in Windows |
+| **AI Agent Skill** | [`skill/SKILL.md`](skill/SKILL.md) | Ready-to-use Agent Skill for Claude Code, Gemini CLI, and Antigravity | MIT |
 
-**跨网结论**：两端设备**不需要必须在同一局域网**即可互传文件；在同局域网或手机热点下会自动走 gRPC/TCP 跑满高速，在异网下自动走 WXP2P 穿透确保送达。
-
----
-
-## 4. 目录结构
+## Repository Structure
 
 ```text
 wetype-send/
 ├── src/
-│   ├── wetype_send.py      # 核心 CLI：信令握手、mTLS gRPC 客户端/服务端双模、WXP2P 调度
-│   └── wxp2p_bridge.cpp    # C++ 原生桥接源码（MSVC 虚表兼容层 + 线程安全回调）
+│   ├── wetype_send.py       # Core CLI: signaling, mTLS gRPC client/server, WXP2P fallback
+│   └── wxp2p_bridge.cpp     # Native C++ MSVC-ABI bridge for flurry.dll callbacks
 ├── scripts/
-│   └── build_bridge.bat    # MinGW-w64 一键编译 src/wxp2p_bridge.dll 脚本
+│   └── build_bridge.bat     # One-click MinGW-w64 build script -> src/wxp2p_bridge.dll
 ├── skill/
-│   └── SKILL.md            # 开源通用 AI Agent Skill（Claude Code / Gemini CLI / Antigravity）
-├── requirements.txt        # Python 依赖（grpcio, blake3）
-├── .gitignore              # 忽略编译产物、缓存与个人私有配置
-├── LICENSE                 # MIT License
-└── README.md               # 项目说明文档
+│   └── SKILL.md             # Sanitized AI Agent Skill for Claude Code / Gemini CLI / Antigravity
+├── assets/readme/           # GitHub-safe bilingual SVG visuals
+├── requirements.txt         # Python dependencies (grpcio, blake3)
+├── LICENSE                  # MIT License
+├── README.md                # English documentation
+└── README.zh-CN.md          # Simplified Chinese documentation
 ```
 
----
+## Quick Start
 
-## 5. 快速开始
+### Prerequisites
+- Windows 10 / 11 (64-bit) with [WeType for Windows](https://z.weixin.qq.com/) installed
+- Python 3.10+, Node.js 22+, and MinGW-w64 `g++` in `PATH`
 
-### 5.1 环境要求
-- Windows 10 / 11（64 位）
-- 已安装 [微信输入法 Windows 版](https://z.weixin.qq.com/)（用于提供 `flurry.dll`）
-- Python 3.10+
-- Node.js（用于安装 `@mkdir700/wxc` 完成配对及文字/图片发送）
-- MinGW-w64 `g++`（用于编译 `src/wxp2p_bridge.dll`）
-
-### 5.2 安装依赖与编译桥接 DLL
+### Install & Build
 
 ```powershell
-# 1. 安装上游 wxc CLI 并完成一次设备配对（与手机微信输入法配对码绑定）
+# 1. Install @mkdir700/wxc and pair once with your WeType mobile/desktop app
 npm install -g @mkdir700/wxc
 wxc pair --name my-pc-agent
 
-# 2. 安装 Python 依赖
+# 2. Install Python dependencies
 pip install -r requirements.txt
 
-# 3. 编译原生 WXP2P 桥接库（生成 src/wxp2p_bridge.dll）
+# 3. Compile the native WXP2P fallback bridge (src/wxp2p_bridge.dll)
 .\scripts\build_bridge.bat
 ```
 
-### 5.3 命令行使用
+### Usage
 
 ```powershell
-# 查看已配对设备列表（获取设备名与 UIN）
+# List all paired devices (names & UINs)
 python src/wetype_send.py devices
 
-# 发送文字到所有已配对设备（云端剪贴板）
-python src/wetype_send.py text "这是一条来自终端的跨设备消息"
+# Send text to all paired devices (cloud clipboard)
+python src/wetype_send.py text "Hello from Windows CLI!"
 
-# 发送图片（PNG/JPEG <= 16 MiB，云端 COS）
+# Send an image (PNG/JPEG <= 16 MiB via cloud COS)
 python src/wetype_send.py image "C:\path\to\screenshot.png"
 
-# 发送任意文件到指定设备（自动择优 gRPC 局域网直连 / WXP2P 跨网兜底）
-python src/wetype_send.py file "C:\path\to\app.apk" --peer "我的手机"
+# Send any file to a specific peer (auto-selects gRPC LAN client/server or WXP2P)
+python src/wetype_send.py file "C:\path\to\app.apk" --peer "My Phone"
 
-# 调试模式（输出详细信令与通道日志）
-python src/wetype_send.py file "C:\path\to\report.pdf" --peer "我的手机" --timeout 120 -v
+# Verbose diagnostics
+python src/wetype_send.py file "C:\path\to\report.pdf" --peer "My Phone" --timeout 120 -v
 ```
 
-### 5.4 接入 AI Agent（Skill）
-将 [`skill/SKILL.md`](skill/SKILL.md) 中的 `<WETYPE_SEND_DIR>` 替换为你的本地仓库路径后，复制到对应目录即可让 AI 助手原生调用：
-- **Claude Code**：`~/.claude/skills/wetype-send/SKILL.md`
-- **Gemini CLI**：`~/.gemini/skills/wetype-send/SKILL.md`
-- **Antigravity**：`~/.gemini/antigravity/global_skills/wetype-send/SKILL.md`
+### AI Agent Skill Setup
 
----
+Replace `<WETYPE_SEND_DIR>` in [`skill/SKILL.md`](skill/SKILL.md) with your local clone path and copy it to your agent's skill directory:
+- **Claude Code**: `~/.claude/skills/wetype-send/SKILL.md`
+- **Gemini CLI**: `~/.gemini/skills/wetype-send/SKILL.md`
+- **Antigravity**: `~/.gemini/antigravity/global_skills/wetype-send/SKILL.md`
 
-## 6. 致谢（Acknowledgements）
+## Acknowledgements
 
-本项目的实现离不开以下优秀的开源项目与贡献者，在此致以诚挚感谢：
+Special thanks to the open-source projects and communities that made `wetype-send` possible:
 
-- **[mkdir700/wx-ime-sdk](https://github.com/mkdir700/wx-ime-sdk)**（作者 [@mkdir700](https://github.com/mkdir700)）：感谢其开源的 WeType 协议分析、`wetype.proto` / `flurry.proto` 协议定义以及 `@mkdir700/wxc` CLI 工具，为本项目奠定了配对认证、云端剪贴板/COS 传输与 gRPC 流式传输协议基础。
-- **[gRPC](https://grpc.io/)（`grpcio`）**：提供稳定高效的 HTTP/2 双向流与 mTLS 双向认证能力。
-- **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)**：提供极速且安全的文件摘要哈希实现，用于原生文件分片校验。
-- **[MinGW-w64](https://www.mingw-w64.org/)**：提供 Windows 原生 C++ 编译环境，使 `wxp2p_bridge.dll` 可以脱离大型 IDE 轻量构建。
-- **微信输入法（WeType）团队**：打造了流畅的跨设备剪贴板与文件互传生态。
+- **[mkdir700/wx-ime-sdk](https://github.com/mkdir700/wx-ime-sdk)** (by [@mkdir700](https://github.com/mkdir700)) — for pioneering the open-source WeType protocol documentation, `wetype.proto` / `flurry.proto` schemas, and the `@mkdir700/wxc` CLI.
+- **[oil-oil/beautify-github-readme](https://github.com/oil-oil/beautify-github-readme)** — for the project-native README visual design methodology and GitHub-safe SVG production guidelines.
+- **[gRPC (`grpcio`)](https://grpc.io/)**, **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)**, and **[MinGW-w64](https://www.mingw-w64.org/)** — for high-throughput mTLS streaming, fast file hashing, and lightweight native compilation on Windows.
+- **Tencent WeType Team** — for building a great cross-device clipboard and file-transfer ecosystem.
 
----
+## Privacy & Disclaimer
 
-## 7. 隐私与免责声明
+- This is an unofficial personal productivity and protocol-research tool for your own paired devices. All transfers rely on your locally authorized pairing identity and mutual TLS verification.
+- No personal device UINs, pairing keys, or proprietary WeType binaries are included in this repository. Never commit your `%APPDATA%\wxc` directory to version control.
+- WeType / 微信输入法 trademarks belong to Tencent.
 
-- 本项目仅作为个人已配对设备间的跨设备效率工具与协议研究使用，不绕过任何身份认证，所有传输均依赖用户本机已授权的配对身份与端到端 mTLS 证书校验。
-- 本仓库不包含任何个人设备 UIN、配对密钥或微信输入法闭源二进制文件。请勿将你的 `%APPDATA%\wxc` 状态目录提交至公开仓库。
-- 微信输入法（WeType）相关商标与软件著作权归腾讯公司所有。
+<p align="center">
+  <a href="https://github.com/oil-oil/beautify-github-readme">
+    <img src="./assets/readme/made-with-beautify.svg" width="300" alt="README made with beautify-github-readme">
+  </a>
+</p>
 
-## 8. License
+## License
 
-本项目基于 [MIT License](LICENSE) 开源。
+Released under the [MIT License](LICENSE).
