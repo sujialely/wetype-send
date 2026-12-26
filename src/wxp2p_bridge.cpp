@@ -32,10 +32,14 @@ struct BridgeState {
     std::string upload_msg;
     bool broken = false;
     int broken_reason = 0;
+    bool end_info = false;
+    bool peer_transfer_done = false;
     int verbose = 0;
     uint64_t file_size = 0;
+    uint64_t last_sent_bytes = 0;
     std::chrono::steady_clock::time_point upload_start;
     std::chrono::steady_clock::time_point last_prog_log;
+    std::chrono::steady_clock::time_point last_progress_time;
 };
 
 static BridgeState* from_base(void* self, ptrdiff_t offset) {
@@ -90,6 +94,13 @@ static void cb_on_upload_done(void* self, const TaskInfo* task, int status, cons
 static void cb_on_upload_progress(void* self, const TaskInfo*, uint64_t chunk_bytes, uint64_t sent_bytes) {
     auto* st = from_base(self, 0);
     auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lk(st->mu);
+        if (sent_bytes > st->last_sent_bytes) {
+            st->last_sent_bytes = sent_bytes;
+            st->last_progress_time = now;
+        }
+    }
     double since_last = std::chrono::duration<double>(now - st->last_prog_log).count();
     uint64_t total = st->file_size ? st->file_size : sent_bytes;
     if (st->verbose || since_last >= 2.0 || sent_bytes >= total) {
@@ -135,11 +146,12 @@ static void cb_on_broken(void* self, int reason) {
 
 static void cb_on_end_info(void* self, uint64_t room_id, const char*, size_t len) {
     auto* st = from_base(self, 0);
-    if (st->verbose) {
-        fprintf(stderr, "[wxp2p] OnConnectEndInfo: room_id=%llu len=%zu\n",
-                (unsigned long long)room_id, len);
-        fflush(stderr);
-    }
+    fprintf(stderr, "[wxp2p] OnConnectEndInfo: room_id=%llu len=%zu\n",
+            (unsigned long long)room_id, len);
+    fflush(stderr);
+    std::lock_guard<std::mutex> lk(st->mu);
+    st->end_info = true;
+    st->cv.notify_all();
 }
 
 // Base 1 callbacks (offset 8)
@@ -148,20 +160,30 @@ static void cb_on_dl_done(void*, const TaskInfo*, int, const char*) {}
 static void cb_on_dl_prog(void*, const TaskInfo*, uint64_t, uint64_t) {}
 
 // Base 2 callbacks (offset 16)
-static void cb_on_msg(void* self, const char*, size_t len) {
+static void cb_on_msg(void* self, const char* data, size_t len) {
     auto* st = from_base(self, 16);
     if (st->verbose) {
         fprintf(stderr, "[wxp2p] OnMessage: len=%zu\n", len);
         fflush(stderr);
     }
+    if (data && len > 0) {
+        std::string payload(data, len);
+        // iOS WeType sends FileControlEnvelope(command=1100, data={"state":1}) right when
+        // all chunks are written, verified, and committed to 100% on the phone!
+        if (payload.find("\"state\":1") != std::string::npos) {
+            fprintf(stderr, "[wxp2p] Peer signaled transfer committed ({\"state\":1})!\n");
+            fflush(stderr);
+            std::lock_guard<std::mutex> lk(st->mu);
+            st->peer_transfer_done = true;
+            st->cv.notify_all();
+        }
+    }
 }
 static void cb_on_msg_sent(void* self, int id, bool success, const char* msg) {
     auto* st = from_base(self, 16);
-    if (st->verbose) {
-        fprintf(stderr, "[wxp2p] OnMessageSent: id=%d success=%d msg=%s\n",
-                id, (int)success, msg ? msg : "");
-        fflush(stderr);
-    }
+    fprintf(stderr, "[wxp2p] OnMessageSent: id=%d success=%d msg=%s\n",
+            id, (int)success, msg ? msg : "");
+    fflush(stderr);
 }
 
 // Base 3 callbacks (offset 24)
@@ -260,9 +282,9 @@ extern "C" __declspec(dllexport) int wxp2p_send_file(
             dtor(instance);
             return -20;
         }
-        // For files >= 5 MB, wait up to 6s for Relay -> LAN/WAN direct upgrade before starting upload
+        // Wait briefly (1.5s) for Relay -> LAN/WAN direct upgrade without stalling cross-network bring-up
         if (st.conn_mode == 4 && st.file_size >= 5ULL * 1024 * 1024) {
-            st.cv.wait_for(lk, std::chrono::milliseconds(6000), [&] {
+            st.cv.wait_for(lk, std::chrono::milliseconds(1500), [&] {
                 return st.conn_mode == 1 || st.conn_mode == 2 || st.broken;
             });
         }
@@ -271,6 +293,7 @@ extern "C" __declspec(dllexport) int wxp2p_send_file(
 
     st.upload_start = std::chrono::steady_clock::now();
     st.last_prog_log = st.upload_start - std::chrono::seconds(10);
+    st.last_progress_time = st.upload_start;
 
     UploadFileInfo info;
     info.file_path = file_path;
@@ -280,20 +303,64 @@ extern "C" __declspec(dllexport) int wxp2p_send_file(
     int rc = 0;
     {
         std::unique_lock<std::mutex> lk(st.mu);
-        bool ok = st.cv.wait_for(lk, std::chrono::seconds(upload_timeout_sec), [&] {
-            return st.done;
-        });
-        if (!ok) {
-            snprintf(out_err, out_err_cap, "Timeout waiting for upload completion");
-            rc = -30;
-        } else if (st.upload_status != 0) {
+        auto hard_deadline = st.upload_start + std::chrono::seconds(upload_timeout_sec);
+        const int stall_timeout_sec = 30;
+        while (!st.done) {
+            if (st.cv.wait_for(lk, std::chrono::seconds(1), [&] { return st.done; })) {
+                break;
+            }
+            auto now = std::chrono::steady_clock::now();
+            if (now >= hard_deadline) {
+                snprintf(out_err, out_err_cap, "Timeout waiting for upload completion");
+                rc = -30;
+                break;
+            }
+            auto idle_sec = std::chrono::duration_cast<std::chrono::seconds>(now - st.last_progress_time).count();
+            if (idle_sec >= stall_timeout_sec) {
+                double pct = st.file_size ? (st.last_sent_bytes * 100.0 / st.file_size) : 0.0;
+                snprintf(out_err, out_err_cap, "Upload stalled at %.1f%% for %ds (mode=%s)",
+                         pct, (int)idle_sec, mode_name(st.conn_mode));
+                rc = -31;
+                break;
+            }
+        }
+        if (rc == 0 && st.upload_status != 0) {
             snprintf(out_err, out_err_cap, "Upload failed (status=%d): %s", st.upload_status, st.upload_msg.c_str());
             rc = st.upload_status;
         }
         snprintf(out_mode, out_mode_cap, "%s", mode_name(st.conn_mode));
     }
 
-    Sleep(500);
+    // Wait for peer (iOS WeType) to finish writing/verifying and send {"state":1} (or close session).
+    // FlurryWXP2P triggers OnUploadTaskDone(0) via local OnSendChunkRet before Relay delivers tail chunks;
+    // premature dtor(instance) tears down the Relay room and freezes iOS at ~89%!
+    if (rc == 0) {
+        std::unique_lock<std::mutex> lk(st.mu);
+        if (!st.broken && !st.end_info && !st.peer_transfer_done) {
+            int finalize_sec = 20;
+            if (st.conn_mode == 4 && st.file_size >= 10ULL * 1024 * 1024) {
+                finalize_sec = 45;
+            } else if (st.file_size >= 20ULL * 1024 * 1024) {
+                finalize_sec = 30;
+            }
+            fprintf(stderr, "[wxp2p] UploadTaskDone(0): waiting up to %ds for peer finalize ack ({\"state\":1})...\n", finalize_sec);
+            fflush(stderr);
+            auto t_drain = std::chrono::steady_clock::now();
+            bool peer_done = st.cv.wait_for(lk, std::chrono::seconds(finalize_sec), [&] {
+                return st.peer_transfer_done || st.broken || st.end_info;
+            });
+            double drain_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_drain).count();
+            fprintf(stderr, "[wxp2p] Peer finalize wait ended in %.2fs (peer_done=%d state1=%d broken=%d end_info=%d)\n",
+                    drain_s, (int)peer_done, (int)st.peer_transfer_done, (int)st.broken, (int)st.end_info);
+            fflush(stderr);
+            if (st.peer_transfer_done) {
+                lk.unlock();
+                Sleep(400);
+            }
+        }
+    } else {
+        Sleep(200);
+    }
     dtor(instance);
     return rc;
 }
